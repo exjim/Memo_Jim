@@ -1,7 +1,7 @@
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8">
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+
+
+
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>메모 · 할일</title>
 <script>try{var __m=JSON.parse(localStorage.getItem("mj.mode"));if(__m==="light"||__m==="dark")document.documentElement.setAttribute("data-theme",__m)}catch(e){}</script>
@@ -231,6 +231,11 @@
   .pj-capture .pj-edate{ flex:0 1 160px; width:auto; }
   .pj-capture.editing textarea{ min-height:46vh; font-size:.95rem; line-height:1.7; }
   .pj-capture textarea{ unicode-bidi:plaintext; }
+  .pj-prow{ display:flex; gap:6px; align-items:center; min-width:0; }
+  .pj-capture .pj-prow select, .pj-capture .pj-prow input{ flex:1 1 auto; width:auto; min-width:0; }
+  .pj-mini{ flex:none; padding:5px 10px; font-size:.78rem; }
+  .pj-mini.arm{ border-color:var(--danger); color:var(--danger); font-weight:700; }
+  .gbtn-top.warn .gd{ background:#f6bf26; }
   .pj-recopts{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:.8rem; }
   .pj-capture .pj-src{ width:auto; flex:0 1 190px; }
   .pj-tglbl{ color:var(--text-muted); font-weight:600; }
@@ -652,8 +657,8 @@
     .tl-lab{ width:170px; } .tl-bg{ left:170px; }
   }
 </style>
-</head>
-<body>
+
+
 
 <div class="setup-banner" id="setupBanner">⚠ Firebase 연결이 안 됐어요 — 지금 입력하는 내용은 이 화면에서만 보이고 저장되지 않아요.</div>
 
@@ -662,6 +667,7 @@
     <div class="brand">메모 · 할일 <small>WBS × 캘린더</small></div>
     <div class="grow"></div>
     <button class="ghost-btn" id="modeBtn" type="button">모드</button>
+    <button class="ghost-btn gbtn-top" id="mirBtn" title="다운로드 폴더 안의 '메모 저장 폴더'를 연결하면 모든 메모가 이 폴더에 자동 저장돼요"><span class="gd"></span><span id="mirBtnText">메모 저장 폴더</span></button>
     <button class="ghost-btn gbtn-top" id="gcalBtn" title="구글 캘린더 연동 (개인 일정을 초록색으로 표시)"><span class="gd"></span><span id="gcalBtnText">구글 캘린더</span></button>
     <button class="ghost-btn" id="exportIcsBtn" title="날짜가 있는 작업을 .ics 파일로 내려받아 구글 캘린더 '설정 > 가져오기'로 한 번에 넣을 수 있어요">ICS 내보내기</button>
     <button class="ghost-btn user-btn" id="userBtn" hidden><span class="av" id="userAv">?</span><span class="nm" id="userNm"></span></button>
@@ -723,10 +729,6 @@
 <div class="toast" id="toast"></div>
 
 <!-- Firebase SDK (compat) -->
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-
 <script>
   var firebaseConfig = {
     apiKey: "AIzaSyBynC7P10r1d8qZ_RSDwvtKibV4EONWXxY",
@@ -1001,7 +1003,7 @@
   function noteDoc(n){
     return clean({
       title: n.title || '', body: n.body || '', taskId: n.taskId || null, date: n.date || '',
-      kind: n.kind || undefined,
+      kind: n.kind || undefined, audio: n.audio || undefined,
       createdAt: n.createdAt || n.updatedAt || Date.now(), updatedAt: n.updatedAt || Date.now()
     });
   }
@@ -1009,10 +1011,12 @@
   function saveTask(t){
     if(!tasksCol) return;
     tasksCol.doc(t.id).set(taskDoc(t)).then(function(){ flashSaved(refs.dot); }).catch(fail);
+    mirrorSoon();
   }
   function saveNote(n){
     if(!notesCol) return;
     notesCol.doc(n.id).set(noteDoc(n)).then(function(){ flashSaved(refs.dot); }).catch(fail);
+    mirrorSoon();
   }
   function debounceSave(fn){
     if(pending) clearTimeout(pending.t);
@@ -3150,12 +3154,20 @@
   function buildProjectShell(){
     var f = projForm;
     f.proj = h('select', { id:'pjProject', title:'프로젝트', onchange:function(){
-      f.newName.hidden = f.proj.value !== '__new';
+      pjNewVis(f.proj.value === '__new');
       if(f.proj.value === '__new'){ pjUpdateTargets(); f.newName.focus(); return; }
       projUi.project = f.proj.value; projUi.target = ''; f.target.value = ''; saveProjUi();
       pjUpdateTargets();
     } });
     f.newName = h('input', { id:'pjNewName', type:'text', placeholder:'새 프로젝트 이름', autocomplete:'off', hidden:true });
+    f.newName.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); pjMakeProject(); } });
+    f.pNew = h('button', { type:'button', class:'ghost-btn pj-mini', text:'＋ 신규', title:'새 프로젝트 만들기', onclick:function(){
+      f.proj.value = '__new'; projUi.project = ''; pjUpdateTargets(); pjNewVis(true); f.newName.focus();
+    } });
+    f.pDel = h('button', { type:'button', class:'ghost-btn pj-mini', text:'🗑 삭제', title:'고른 프로젝트 삭제 (세부 계획·메모 포함)', onclick:pjDelClick });
+    f.pMk = h('button', { type:'button', class:'ghost-btn pj-mini', text:'만들기', hidden:true, onclick:pjMakeProject });
+    f.projRow = h('div', { class:'pj-prow' }, [ f.proj, f.pNew, f.pDel ]);
+    f.newRow = h('div', { class:'pj-prow', hidden:true }, [ f.newName, f.pMk ]);
     f.type = h('select', { id:'pjType', title:'유형', onchange:function(){
       projUi.type = f.type.value; saveProjUi(); pjSyncType();
     } }, P_TYPES.map(function(t){ return h('option', { value:t.key, text:t.label }); }));
@@ -3195,7 +3207,7 @@
     projWrap = h('div', { class:'pj-wrap' }, [
       f.capture = h('div', { class:'pj-capture' }, [
         f.editBox,
-        h('div', { class:'pj-row1' }, [ h('div', { class:'pj-proj' }, [ f.proj, f.newName ]), f.type ]),
+        h('div', { class:'pj-row1' }, [ h('div', { class:'pj-proj' }, [ f.projRow, f.newRow ]), f.type ]),
         f.targetWrap,
         f.recOpts,
         f.keyRow,
@@ -3228,7 +3240,7 @@
     f.proj.appendChild(h('option', { value:'__new', text:'＋ 새 프로젝트 만들기' }));
     var ok = Array.prototype.some.call(f.proj.options, function(o){ return o.value === cur; });
     f.proj.value = ok ? cur : '';
-    f.newName.hidden = f.proj.value !== '__new';
+    pjNewVis(f.proj.value === '__new');
     pjUpdateTargets();
   }
   // 고른 프로젝트의 세부 계획(하위 작업)을 들여쓰기로 보여주는 내리는 목록
@@ -3257,13 +3269,53 @@
     if(pjEdit) pjCloseEdit();
     if(typeKey){ f.type.value = typeKey; projUi.type = typeKey; }
     projUi.project = p.id; projUi.target = t.id === p.id ? '' : t.id; saveProjUi();
-    f.proj.value = p.id; f.newName.hidden = true;
+    f.proj.value = p.id; pjNewVis(false);
     f.target.value = '';
     pjUpdateTargets();
     pjSyncType();
     projWrap.scrollTop = 0;
     f.text.focus();
   }
+  function pjNewVis(on){
+    var f = projForm; if(!f.newName) return;
+    f.newName.hidden = !on; f.pMk.hidden = !on; f.newRow.hidden = !on;
+  }
+  function pjMakeProject(){
+    var f = projForm, name = f.newName.value.trim();
+    if(!name){ toast('새 프로젝트 이름을 입력하세요'); f.newName.focus(); return; }
+    var now = Date.now();
+    var p = { id:uid(), parentId:null, title:name, notes:'', date:'', startDate:'', marker:'dot', color:'', createdAt:now, updatedAt:now };
+    var ro = pjNextOrder(children('root')); if(ro !== undefined) p.order = ro;
+    tasks.push(p); saveTask(p); rebuild();
+    projUi.project = p.id; projUi.target = ''; saveProjUi();
+    f.newName.value = '';
+    refresh(); pjUpdateOptions(); f.proj.value = p.id; pjNewVis(false); pjUpdateTargets();
+    toast('프로젝트를 만들었어요');
+  }
+  function pjDelReset(){ var b = projForm.pDel; clearTimeout(b._t); b._arm = false; b.classList.remove('arm'); b.textContent = '🗑 삭제'; }
+  function pjDelClick(){
+    var f = projForm, pid = f.proj.value, b = f.pDel;
+    if(!pid || pid === '__new' || !getTask(pid)){ toast('삭제할 프로젝트를 먼저 고르세요'); return; }
+    var ids = [pid].concat(descendantIds(pid));
+    var nn = notes.filter(function(n){ return n.taskId && ids.indexOf(n.taskId) > -1; });
+    if(!b._arm){
+      b._arm = true; b.classList.add('arm');
+      b.textContent = '정말 삭제? (계획 ' + (ids.length - 1) + '·메모 ' + nn.length + ') 다시 누르면 삭제';
+      b._t = setTimeout(pjDelReset, 6000); return;
+    }
+    pjDelReset();
+    if(pjEdit && nn.some(function(n){ return n.id === pjEdit; })) pjCloseEdit();
+    nn.forEach(function(n){
+      notes = notes.filter(function(x){ return x.id !== n.id; });
+      if(notesCol) notesCol.doc(n.id).delete().catch(function(){});
+      deleteFilesOf('note', n.id);
+    });
+    deleteTask(pid);
+    projUi.project = ''; projUi.target = ''; saveProjUi();
+    pjUpdateOptions();
+    toast('프로젝트를 삭제했어요 (폴더에 저장된 파일은 그대로 남아요)');
+  }
+  var pjLastNote = null;
   function pjSave(){
     if(pjEdit){ pjSaveEdit(false); return; }
     var f = projForm;
@@ -3313,7 +3365,7 @@
     } else {
       var n = { id:uid(), title:title, body:rest, taskId:target.id, date:f.due.value || todayStr(),
         kind: type.key === 'memo' ? undefined : type.key, createdAt:now, updatedAt:now };
-      notes.push(n); saveNote(n);
+      notes.push(n); saveNote(n); pjLastNote = n;
     }
     expandTo(target.id);
     if(collapsed[target.id]){ delete collapsed[target.id]; }
@@ -3323,7 +3375,7 @@
     f.target.value = '';
     pjAutosize();
     refresh();
-    f.proj.value = project.id; f.newName.hidden = true;
+    f.proj.value = project.id; pjNewVis(false);
     pjUpdateTargets();
     toast(isNew ? '새 프로젝트에 저장했어요' : '저장했어요');
     f.text.focus();
@@ -3519,33 +3571,122 @@
   }
   function idbGet(k){ return idbOpen().then(function(db){ return new Promise(function(res, rej){ var r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = function(){ res(r.result); }; r.onerror = function(){ rej(r.error); }; }); }); }
   function idbSet(k, v){ return idbOpen().then(function(db){ return new Promise(function(res, rej){ var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = function(){ rej(tx.error); }; }); }); }
+  /* ---------- '메모 저장 폴더' 미러링 (다운로드/메모 저장 폴더 → iCloud 동시 저장은 사용자가 설정) ---------- */
+  var MIR = { dir:null, n:false, t:false, timer:0, busy:false, again:false };
+  var mirMap = lsGet('mj.mirmap', {});     // id → {name, h}
+  function mirUpdateBtn(){
+    var b = document.getElementById('mirBtn'); if(!b) return;
+    var txt = document.getElementById('mirBtnText');
+    b.classList.toggle('on', !!MIR.dir);
+    if(MIR.dir){ txt.textContent = '저장폴더: ' + MIR.dir.name; b.title = '연결됨 — 누르면 모든 메모를 다시 동기화해요'; }
+    else { txt.textContent = window.showDirectoryPicker ? '메모 저장 폴더 연결' : '폴더저장: 크롬 필요'; }
+  }
+  function mirInit(){
+    if(!window.showDirectoryPicker) { mirUpdateBtn(); return; }
+    idbGet('memodir').catch(function(){ return null; }).then(function(hd){
+      if(!hd) { mirUpdateBtn(); return; }
+      var q = hd.queryPermission ? hd.queryPermission({ mode:'readwrite' }) : Promise.resolve('prompt');
+      return q.then(function(st){
+        if(st === 'granted'){ MIR.dir = hd; mirrorSoon(); }
+        else { var b = document.getElementById('mirBtn'); if(b) b.classList.add('warn'); }
+        mirUpdateBtn();
+        if(st !== 'granted'){ document.getElementById('mirBtnText').textContent = '폴더 권한 허용 필요 (클릭)'; }
+      });
+    }).catch(function(){ mirUpdateBtn(); });
+  }
   // 사용자 클릭 안에서 불러야 권한 창이 뜬다. 실패하면 null (→ 일반 내려받기)
   function recDirReady(forcePick){
     if(!window.showDirectoryPicker) return Promise.resolve(null);
-    var get = forcePick ? Promise.resolve(null) : idbGet('dir').catch(function(){ return null; });
+    var get = forcePick ? Promise.resolve(null) : idbGet('memodir').catch(function(){ return null; });
     return get.then(function(hd){
       if(hd){
         return hd.requestPermission({ mode:'readwrite' }).then(function(st){ return st === 'granted' ? hd : null; }, function(){ return null; });
       }
-      return window.showDirectoryPicker({ id:'mj-memo', mode:'readwrite', startIn:'downloads' }).then(function(nh){
-        return idbSet('dir', nh).catch(function(){}).then(function(){ return nh; });
+      toast("다운로드 안에 '메모 저장 폴더'를 만들어(새 폴더) 선택하세요");
+      return window.showDirectoryPicker({ id:'mj-memo-folder', mode:'readwrite', startIn:'downloads' }).then(function(nh){
+        return idbSet('memodir', nh).catch(function(){}).then(function(){ return nh; });
       }, function(){ return null; });
+    }).then(function(d){
+      if(d){ var changed = !MIR.dir || MIR.dir.name !== d.name; MIR.dir = d; var b = document.getElementById('mirBtn'); if(b) b.classList.remove('warn'); mirUpdateBtn(); if(changed) mirMap = {}; mirrorSoon(true); }
+      return d;
     });
   }
-  function recSafe(n){ return String(n || '').replace(/[\\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || '미분류'; }
-  function pjSubName(){
-    var f = projForm, v = f.proj.value;
-    if(v === '__new') return recSafe(f.newName.value);
-    var o = f.proj.selectedOptions && f.proj.selectedOptions[0];
-    return v ? recSafe(o && o.textContent) : '미분류';
-  }
-  // 고른 폴더 안에 프로젝트 이름 폴더를 만들어 거기에 쓴다
-  function recWrite(dir, name, data, sub){
-    return (sub ? dir.getDirectoryHandle(sub, { create:true }) : Promise.resolve(dir))
-      .then(function(d){ return d.getFileHandle(name, { create:true }); })
+  function recSafe(n){ return String(n || '').replace(/[\\\/:*?"<>|\[\]]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 60) || '미분류'; }
+  // 폴더 한 곳에 모두 쓴다 (프로젝트별 하위 폴더 없음)
+  function recWrite(dir, name, data){
+    return dir.getFileHandle(name, { create:true })
       .then(function(fh){ return fh.createWritable(); })
       .then(function(w){ return w.write(data).then(function(){ return w.close(); }); });
   }
+  function mirHash(str){ var h1 = 5381, i; for(i = 0; i < str.length; i++) h1 = ((h1 * 33) ^ str.charCodeAt(i)) >>> 0; return h1 + ':' + str.length; }
+  function noteProject(n){ var tk = noteTask(n); return tk ? pjProjectOf(getTask(tk)) : null; }
+  function noteBase(n){
+    var pr = noteProject(n);
+    return recSafe(noteDate(n) + ' ' + (pr ? pjName(pr) : '일반 메모') + ' ' + noteTitle(n)).slice(0, 90);
+  }
+  function mirNoteMd(n){
+    var pr = noteProject(n), tk = noteTask(n) ? getTask(noteTask(n)) : null;
+    var L = ['# ' + noteTitle(n), ''];
+    L.push('- 구분: ' + (pr ? '프로젝트 메모' : '일반 메모') + (n.kind ? ' (' + pjKindLabel(n) + ')' : ''));
+    if(pr) L.push('- 프로젝트: ' + pjName(pr));
+    if(tk && pr && tk.id !== pr.id) L.push('- 세부 계획: ' + pjPath(tk));
+    L.push('- 날짜: ' + noteDate(n));
+    if(n.audio) L.push('- 녹음 파일: ' + n.audio);
+    L.push('- 수정: ' + new Date(n.updatedAt || Date.now()).toISOString(), '', n.body || '');
+    return L.join('\n');
+  }
+  function mirProjectMd(p){
+    var L = ['# 프로젝트: ' + pjName(p), ''];
+    TREE.rows.forEach(function(r){
+      if(pjProjectOf(r.task).id !== p.id) return;
+      var t = r.task, ind = '  '.repeat(r.level), mk = markerMeta(t.marker).glyph;
+      L.push(ind + '- ' + mk + ' ' + r.num + ' ' + pjName(t) + (t.date ? '  (~' + t.date + ')' : ''));
+      if(t.notes && t.notes.trim()) L.push(t.notes.split('\n').map(function(x){ return ind + '    ' + x; }).join('\n'));
+      notesOf(t.id).forEach(function(n){ L.push(ind + '  - 📝 ' + noteTitle(n) + ' (' + noteDate(n) + ')'); });
+    });
+    return L.join('\n');
+  }
+  function mirrorSoon(now){
+    if(!MIR.dir || !MIR.n || !MIR.t) return;
+    clearTimeout(MIR.timer);
+    MIR.timer = setTimeout(mirrorAll, now ? 300 : 2500);
+  }
+  function mirrorAll(){
+    if(!MIR.dir || !MIR.n || !MIR.t) return Promise.resolve(0);
+    if(MIR.busy){ MIR.again = true; return Promise.resolve(0); }
+    MIR.busy = true;
+    var items = [];
+    notes.forEach(function(n){ items.push({ id:'n:' + n.id, name:noteBase(n) + ' [' + n.id + '].md', text:mirNoteMd(n) }); });
+    TREE.rows.forEach(function(r){ if(r.level === 0) items.push({ id:'p:' + r.task.id, name:'프로젝트 - ' + recSafe(pjName(r.task)) + ' [' + r.task.id + '].md', text:mirProjectMd(r.task) }); });
+    var wrote = 0;
+    return items.reduce(function(chain, it){
+      return chain.then(function(){
+        var hs = mirHash(it.text), old = mirMap[it.id];
+        if(old && old.h === hs && old.name === it.name) return;
+        return recWrite(MIR.dir, it.name, it.text).then(function(){
+          if(old && old.name !== it.name){ try{ MIR.dir.removeEntry(old.name).catch(function(){}); }catch(e){} }
+          mirMap[it.id] = { name:it.name, h:hs }; wrote++;
+        });
+      });
+    }, Promise.resolve()).then(function(){
+      lsSet('mj.mirmap', mirMap);
+      if(wrote) setSync('on', '동기화됨 · 폴더 ' + wrote + '개 저장');
+    }, function(){
+      MIR.dir = null; mirUpdateBtn();
+      document.getElementById('mirBtnText').textContent = '폴더 권한 허용 필요 (클릭)';
+      toast('저장 폴더에 쓰지 못했어요 — 상단 [폴더] 버튼을 눌러 다시 허용하세요');
+    }).then(function(){
+      MIR.busy = false; if(MIR.again){ MIR.again = false; mirrorSoon(); } return wrote;
+    });
+  }
+  document.getElementById('mirBtn').addEventListener('click', function(){
+    if(!window.showDirectoryPicker){ toast('폴더 저장은 크롬/엣지에서만 돼요'); return; }
+    recDirReady(false).then(function(d){
+      if(!d){ toast('폴더를 연결하지 않았어요'); return; }
+      mirMap = {}; mirrorAll().then(function(n){ toast('"' + d.name + '" 폴더에 모든 메모를 저장했어요'); });
+    });
+  });
+  mirInit();
   function recTick(){
     var t = projForm.recInfo.querySelector('.pj-rectime');
     if(t) t.textContent = '● 녹음 중 ' + recClock(Math.round((Date.now() - rec.t0) / 1000));
@@ -3557,7 +3698,7 @@
     }
     var f = projForm;
     recPrepTranslators();
-    navigator.mediaDevices.getUserMedia({ audio:true }).then(function(stream){
+    navigator.mediaDevices.getUserMedia({ audio:{ channelCount:1, echoCancellation:true, noiseSuppression:true } }).then(function(stream){
       rec.stream = stream; rec.chunks = []; rec.want = true; rec.on = true; rec.lastErr = '';
       if(rec.url){ URL.revokeObjectURL(rec.url); rec.url = ''; }
       var d = new Date();
@@ -3569,7 +3710,8 @@
         pjAutosize();
       }
       try{
-        rec.mr = new MediaRecorder(stream);
+        var mo = { audioBitsPerSecond:24000 }; try{ if(MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mo.mimeType = 'audio/webm;codecs=opus'; }catch(e){}
+        rec.mr = new MediaRecorder(stream, mo);
         rec.mr.ondataavailable = function(e){ if(e.data && e.data.size) rec.chunks.push(e.data); };
         rec.mr.onstop = recFinish;
         rec.mr.start(1000);
@@ -3589,11 +3731,31 @@
   }
   function recStop(){
     rec.dirP = recDirReady(false);      // 클릭 직후에 폴더 권한을 받아 둔다
-    rec.sub = pjSubName();
     rec.want = false;
     try{ if(rec.sr) rec.sr.stop(); }catch(e){}
     rec.sr = null;
     try{ if(rec.mr && rec.mr.state !== 'inactive') rec.mr.stop(); else recFinish(); }catch(e){ recFinish(); }
+  }
+  // 녹음을 끝내면 메모를 바로 저장한다 (수정 중인 메모면 그 메모에, 아니면 새 메모로)
+  function recAutoSave(){
+    var f = projForm, text = f.text.value;
+    if(!text.trim()) return null;
+    if(pjEdit){ var cur = getNote(pjEdit); pjSaveEdit(true); return cur; }
+    if(pjType(f.type.value).kind === 'task'){ f.type.value = 'memo'; projUi.type = 'memo'; pjSyncType(); }
+    if(f.target.value === '__newsub' && !f.newSub.value.trim()){ f.target.value = ''; f.newSub.hidden = true; }
+    if(!f.proj.value || (f.proj.value === '__new' && !f.newName.value.trim())){
+      var g = pjTops().find(function(t){ return (t.title || '').trim() === '일반 메모'; });
+      if(!g){
+        var now = Date.now();
+        g = { id:uid(), parentId:null, title:'일반 메모', notes:'', date:'', startDate:'', marker:'dot', color:'', createdAt:now, updatedAt:now };
+        var ro = pjNextOrder(children('root')); if(ro !== undefined) g.order = ro;
+        tasks.push(g); saveTask(g); rebuild();
+      }
+      pjUpdateOptions(); f.proj.value = g.id; pjNewVis(false); pjUpdateTargets();
+    }
+    pjLastNote = null;
+    pjSave();
+    return pjLastNote;
   }
   function recFinish(){
     clearInterval(rec.timer);
@@ -3601,35 +3763,39 @@
     var sec = Math.round((Date.now() - rec.t0) / 1000);
     rec.on = false; rec.mr = null;
     projForm.rec.textContent = '🎙 녹음'; projForm.rec.classList.remove('on');
-    var link = null, blob = null;
-    if(rec.chunks.length){
-      blob = new Blob(rec.chunks, { type: rec.chunks[0].type || 'audio/webm' });
-      rec.url = URL.createObjectURL(blob);
-      link = h('a', { class:'pj-reclink', href:rec.url, download:recSafe(rec.sub) + '_' + rec.fname, text:'음성 파일 다시 내려받기' });
-    }
-    var base = rec.fname.replace(/\.webm$/, ''), txt = projForm.text.value;
+    var blob = null;
+    if(rec.chunks.length) blob = new Blob(rec.chunks, { type: rec.chunks[0].type || 'audio/webm' });
     var changeBtn = h('button', { type:'button', class:'pj-lnk', text:'저장 폴더 바꾸기', onclick:function(){
       recDirReady(true).then(function(d){ toast(d ? '저장 폴더: ' + d.name : '폴더를 고르지 않았어요'); });
     } });
-    var done = function(dir){
-      var jobs = [];
-      if(dir){
-        if(blob) jobs.push(recWrite(dir, rec.fname, blob, rec.sub));
-        if(txt.trim()) jobs.push(recWrite(dir, base + '.txt', txt, rec.sub));
-        Promise.all(jobs).then(function(){
-          recShow('녹음 끝 (' + recClock(sec) + '). "' + dir.name + ' / ' + rec.sub + '" 폴더에 저장했어요 (' + base + '). 내용을 고친 뒤 [저장]을 누르면 메모로도 남아요. ', changeBtn);
-        }, function(){
-          recShow('폴더에 쓰지 못해서 내려받기로 바꿨어요. ', link); if(link) link.click();
-        });
-      } else {
-        // 폴더를 못 쓰는 브라우저·거절 → 평소 내려받기 폴더로
-        if(link){ link.click(); }
-        recShow('녹음 끝 (' + recClock(sec) + '). 다운로드 폴더에 "' + rec.sub + '_…"로 내려받았어요. 내용을 고친 뒤 [저장]을 누르면 메모로 남아요. ', changeBtn);
-      }
-    };
-    (rec.dirP || Promise.resolve(null)).then(done, function(){ done(null); });
-    rec.dirP = null;
-    projForm.text.focus();
+    var dirP = rec.dirP || Promise.resolve(null); rec.dirP = null;
+    var fname0 = rec.fname;
+    // 받아쓰기 마지막 조각이 들어올 시간을 잠깐 준 뒤 저장
+    setTimeout(function(){
+      var note = null;
+      try{ note = recAutoSave(); }catch(e){ note = null; }
+      var stamp = fname0.replace(/^memo-/, '').replace(/\.webm$/, '');
+      var aname = recSafe(stamp + ' ' + (note ? noteTitle(note) : '녹음')).slice(0, 90) + '.webm';
+      if(note && blob){ note.audio = aname; note.updatedAt = Date.now(); saveNote(note); }
+      if(blob){ if(rec.url) URL.revokeObjectURL(rec.url); rec.url = URL.createObjectURL(blob); }
+      var link = blob ? h('a', { class:'pj-reclink', href:rec.url, download:aname, text:'음성 파일 다시 내려받기' }) : null;
+      var saved = note ? '메모는 자동 저장했어요. ' : '';
+      dirP.then(function(dir){
+        if(dir){
+          var jobs = [];
+          if(blob) jobs.push(recWrite(dir, aname, blob));
+          Promise.all(jobs).then(function(){
+            mirrorSoon(true);
+            recShow('녹음 끝 (' + recClock(sec) + '). ' + saved + '"' + dir.name + '" 폴더에 저장했어요. 음성은 이 폴더(로컬/iCloud)에만 있고 클라우드에는 올리지 않아요. ', changeBtn);
+          }, function(){
+            recShow('폴더에 쓰지 못해서 내려받기로 바꿨어요. ' + saved, link); if(link) link.click();
+          });
+        } else {
+          if(link) link.click();
+          recShow('녹음 끝 (' + recClock(sec) + '). ' + saved + '폴더 연결이 없어 다운로드 폴더로 내려받았어요. ', changeBtn);
+        }
+      }, function(){ recShow('녹음 끝. ' + saved, link); });
+    }, 900);
   }
   window.addEventListener('pagehide', function(){ if(rec.on){ rec.want = false; try{ if(rec.sr) rec.sr.stop(); }catch(e){} } });
 
@@ -4191,10 +4357,12 @@
     function err(e){ setSync('off', e && e.code === 'permission-denied' ? '권한 오류 — 보안 규칙 확인' : '동기화 오류'); }
     unsubs.push(notesCol.onSnapshot(function(snap){
       notes = snap.docs.map(function(d){ return Object.assign({ id:d.id }, d.data()); });
+      MIR.n = true; mirrorSoon();
       refresh(); softDetail(); setSync('on', '동기화됨'); updateCounts();
     }, err));
     unsubs.push(tasksCol.onSnapshot(function(snap){
       tasks = snap.docs.map(function(d){ return Object.assign({ id:d.id }, d.data()); });
+      MIR.t = true; mirrorSoon();
       refresh(); softDetail(); setSync('on', '동기화됨'); updateCounts();
     }, err));
     unsubs.push(marksCol.onSnapshot(function(snap){
@@ -4268,5 +4436,7 @@
   initApp();
 })();
 </script>
-</body>
-</html>
+
+
+
+</body></html>
