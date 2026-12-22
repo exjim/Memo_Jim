@@ -15,7 +15,8 @@ jobs:
         run: |
           mkdir -p public
           cp index.html public/index.html
-          [ -f admin.html ] && cp admin.html public/admin.html || true
+          cp sw.js public/sw.js
+          [ -f cleanup.html ] && cp cleanup.html public/cleanup.html || true
 
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
