@@ -27,8 +27,7 @@ $('count').onclick=function(){log('조회 중…');countAll().then(function(o){l
 async function wipe(n,prog){var col=root().collection(n),total=0;for(;;){var s=await col.limit(400).get();if(s.empty)break;var b=db.batch();s.docs.forEach(function(d){b.delete(d.ref)});await b.commit();total+=s.size;prog(n+' 삭제 중… '+total)}return total}
 $('del').onclick=async function(){
   if($('cf').value.trim()!=='삭제'){log('"삭제"를 정확히 입력하세요.');return}
-  if(!confirm('정말 삭제할까요? 되돌릴 수 없습니다.'))return;
-  $('del').disabled=true;var res=[];
+  $('del').disabled=true;var res=[];log('삭제를 시작합니다…');
   try{for(var i=0;i<COLS.length;i++){var t=await wipe(COLS[i],log);res.push(COLS[i]+': '+t+'개 삭제')}log('완료\n'+res.join('\n')+'\n\n이 cleanup.html은 저장소에서 지우세요.')}
   catch(e){log('중단: '+e.message+'\n'+res.join('\n'))}
 };
