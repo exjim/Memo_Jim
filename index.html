@@ -205,7 +205,7 @@ function renderCal(){
 function filtered(){
  const q=$('q').value.trim().toLowerCase(),c=$('cf').value,only=$('onlyS').checked;
  return ITEMS.filter(o=>(!only||(S.it[o.row].agree||'').trim()||wkHas(o.row))&&(c=='전체'||o.cat==c)&&(!q||(o.item+o.fac+o.cat).toLowerCase().includes(q)))
-  .sort((a,b)=>wkHas(b.row)-wkHas(a.row)||(!!(S.it[b.row].agree||'').trim())-(!!(S.it[a.row].agree||'').trim())||a.row-b.row)}
+  .sort((a,b)=>((S.touch&&S.touch[b.row])||0)-((S.touch&&S.touch[a.row])||0)||wkHas(b.row)-wkHas(a.row)||(!!(S.it[b.row].agree||'').trim())-(!!(S.it[a.row].agree||'').trim())||a.row-b.row)}
 function wkHas(r){const a=iso(mon(base)),e=new Date(mon(base));e.setDate(e.getDate()+7);const z=iso(e);return S.ev.some(x=>x.row==r&&x.date>=a&&x.date<z)?1:0}
 function repsOf(o){return (S.rep||[]).filter(r=>{const p=(r.prod||'').trim();return p&&(p.includes(o.item)||p==title(o))})}
 function renderCards(){
@@ -214,7 +214,7 @@ function renderCards(){
  $('cards').innerHTML=L.map(o=>{const s=S.it[o.row];const prev=[o.h&&('11/04  '+o.h),o.j&&('11/18  '+o.j)].filter(Boolean).join('\n')||'(이전 기록 없음)';
   const evs=S.ev.filter(e=>e.row==o.row).sort((a,b)=>a.date<b.date?-1:1);
   return `<div class="card" id="c${o.row}" data-r="${o.row}">
-  <div class="ct"><h3>${esc(title(o))}</h3>${(s.agree||'').trim()?'<span class="tag s">협의 완료</span>':''}<span class="tag">${esc(o.status||'상태 없음')}</span>${o.custom?`<span class="tag" style="background:#fff3cd;cursor:pointer" data-editp="${o.row}">✏ 편집</span>`:''}</div>
+  <div class="ct"><h3>${esc(title(o))}</h3>${(S.touch&&S.touch[o.row])?`<span class="hint" style="white-space:nowrap">🕒 ${(()=>{const d=new Date(S.touch[o.row]);return (d.getMonth()+1)+'/'+d.getDate()+' '+d.toTimeString().slice(0,5)})()} 저장</span>`:''}${(s.agree||'').trim()?'<span class="tag s">협의 완료</span>':''}<span class="tag">${esc(o.status||'상태 없음')}</span>${o.custom?`<span class="tag" style="background:#fff3cd;cursor:pointer" data-editp="${o.row}">✏ 편집</span>`:''}</div>
   <div class="meta">${esc(o.cat)}${o.kind?' / '+esc(o.kind):''}${o.owner?' · 담당 '+esc(o.owner):''}${o.ship?' · 출고 '+esc(o.ship):''}${o.city?' · '+esc(o.city):''}</div>
   <div class="blk"><label>바로 전 상황 (이전 기록)</label><div class="prev">${esc(prev)}</div></div>
   <div class="blk"><label>현재 상황 (12/07 진행사항)</label><textarea data-f="now" placeholder="현재 상황">${esc(s.now||'')}</textarea></div>
@@ -522,7 +522,9 @@ function autoFlush(){asT=null;let did=false;
  try{const m=document.getElementById('mask');
   if(m&&m.querySelector('#rsave')&&RP){if(repHas(RP)){repCommit();did=true}}
   else if(m&&m.querySelector('#msave')&&DR){if(window.__evSave&&window.__evSave(true))did=true}}catch(e){console.warn('autosave',e)}
- if(did){save();toast('💾 자동 저장됨 '+new Date().toTimeString().slice(0,8))}asBadge(did)}
+ if(did){save();toast('💾 자동 저장됨 '+new Date().toTimeString().slice(0,8))}
+ if(did&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#cards')))try{renderCards()}catch(e){}
+ asBadge(did)}
 /* 저장된 내용 로그 — 저장이 일어날 때마다 무엇이 바뀌었는지 화면 아래에 바로 보여줌 */
 const SL=[];let SNAP=null;
 const sn=(t,n)=>{t=String(t==null?'':t).replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
@@ -537,6 +539,11 @@ function logChanges(){const cur=snapOf();if(!SNAP){SNAP=cur;return}const out=[];
   else if(k.startsWith('rep')){if(!o)out.push(['📋','미팅리포트 새로 저장',sn(n.title||'(제목 없음)',50)]);else{const ks=Object.keys(n).filter(f=>JSON.stringify(n[f])!==JSON.stringify(o[f])&&f!='id');out.push(['📋','미팅리포트 수정 · '+sn(n.title||'(제목 없음)',30),ks.map(f=>FN[f]||({sched:'일정표',checks:'체크',acts:'액션'}[f])||f).join(', ')+(ks.length==1&&typeof n[ks[0]]=='string'?' — '+sn(n[ks[0]],70):'')])}}
   else if(k.startsWith('cu')){out.push(['🧩',o?'제품 수정':'제품 추가',sn(n.item,40)])}});
  Object.keys(SNAP).forEach(k=>{if(cur[k]===undefined){const o=JSON.parse(SNAP[k]);if(k.startsWith('ev'))out.push(['🗑','일정 삭제',itn(o.row)+' — '+sn(o.text,50)]);else if(k.startsWith('rep'))out.push(['🗑','미팅리포트 삭제',sn(o.title,40)]);else if(k.startsWith('cu'))out.push(['🗑','제품 삭제',sn(o.item,40)])}});
+ {const tr=new Set();const keys=new Set([...Object.keys(cur),...Object.keys(SNAP)]);keys.forEach(k=>{if(cur[k]===SNAP[k])return;const j=JSON.parse(cur[k]||SNAP[k]);
+  if(k.startsWith('ev')||k.startsWith('cu'))tr.add(+j.row);else if(k.startsWith('it'))tr.add(+k.slice(2));
+  else if(k.startsWith('rep')){ITEMS.forEach(o=>{const p=(j.prod||'').trim();if(p&&(p.includes(o.item)||p==title(o)))tr.add(o.row)})}});
+  if(tr.size){if(!S.touch)S.touch={};const now=Date.now();tr.forEach(r=>S.touch[r]=now);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}}
+ reorderSoon();
  SNAP=cur;if(!out.length)return;const t=new Date().toTimeString().slice(0,8);out.forEach(x=>SL.unshift({t,i:x[0],a:x[1],d:x[2]}));SL.length=Math.min(SL.length,60);drawLog()}
 function drawLog(){let e=document.getElementById('slog');if(!e){e=document.createElement('div');e.id='slog';e.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;border-top:2px solid #2f6fdd;box-shadow:0 -4px 14px rgba(0,0,0,.18);font-size:12px;max-height:34vh;display:flex;flex-direction:column';document.body.appendChild(e)}
  const open=e.dataset.open!=='0';
@@ -544,6 +551,8 @@ function drawLog(){let e=document.getElementById('slog');if(!e){e=document.creat
  document.documentElement.style.setProperty('--slh',e.offsetHeight+'px');document.body.style.paddingBottom=(e.offsetHeight+10)+'px';
  asDraw();e.querySelector('#slogh').onclick=()=>{e.dataset.open=open?'0':'1';drawLog()}}
 SNAP=snapOf();
+let roT=null;function reorderSoon(){clearTimeout(roT);roT=setTimeout(()=>{const a=document.activeElement;if(a&&a.closest&&a.closest('#cards')&&/TEXTAREA|INPUT/.test(a.tagName))return;try{renderCards()}catch(e){}},400)}
+document.addEventListener('focusout',e=>{if(e.target.closest&&e.target.closest('#cards'))setTimeout(()=>{const a=document.activeElement;if(!(a&&a.closest&&a.closest('#cards')&&/TEXTAREA|INPUT/.test(a.tagName)))reorderSoon()},300)});
 /* 10초 단위 자동 저장 + 항상 보이는 상태 표시 */
 let asLast=null,asNext=Date.now()+10000;
 function asBadge(did){if(did)asLast=new Date();asNext=Date.now()+10000;asDraw()}
