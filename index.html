@@ -204,8 +204,10 @@ function renderCal(){
  $('cal').innerHTML=h}
 function filtered(){
  const q=$('q').value.trim().toLowerCase(),c=$('cf').value,only=$('onlyS').checked;
- return ITEMS.filter(o=>(!only||(S.it[o.row].agree||'').trim())&&(c=='전체'||o.cat==c)&&(!q||(o.item+o.fac+o.cat).toLowerCase().includes(q)))
-  .sort((a,b)=>(!!(S.it[b.row].agree||'').trim())-(!!(S.it[a.row].agree||'').trim())||a.row-b.row)}
+ return ITEMS.filter(o=>(!only||(S.it[o.row].agree||'').trim()||wkHas(o.row))&&(c=='전체'||o.cat==c)&&(!q||(o.item+o.fac+o.cat).toLowerCase().includes(q)))
+  .sort((a,b)=>wkHas(b.row)-wkHas(a.row)||(!!(S.it[b.row].agree||'').trim())-(!!(S.it[a.row].agree||'').trim())||a.row-b.row)}
+function wkHas(r){const a=iso(mon(base)),e=new Date(mon(base));e.setDate(e.getDate()+7);const z=iso(e);return S.ev.some(x=>x.row==r&&x.date>=a&&x.date<z)?1:0}
+function repsOf(o){return (S.rep||[]).filter(r=>{const p=(r.prod||'').trim();return p&&(p.includes(o.item)||p==title(o))})}
 function renderCards(){
  const L=filtered();$('ct').textContent=$('onlyS').checked?'협의 완료 항목 — 아이템별 현황 · 협의 사항 · 체크':'전체 아이템';
  $('cnt').textContent=L.length+'개';
@@ -221,7 +223,8 @@ function renderCards(){
    <div class="row"><input type="text" placeholder="체크 항목 추가 후 Enter" data-newck></div></div>
   <div class="blk"><label>자료 · 스펙 첨부 (사양서, 도면, 사진 등)</label>${(s.files||[]).map((f,i)=>`<div class="fl">📎<a data-open="${f.id}">${esc(f.name)}</a><span class="hint">${f.wk} 주${f.saved?' · <span class="ok">폴더 저장</span>':''}</span><i data-fdel="${i}">✕</i></div>`).join('')||'<span class="hint">첨부된 자료 없음</span>'}
    <div class="row"><input type="file" multiple data-up></div></div>
-  <div class="blk"><label>일정</label>${evs.map(e=>`<div class="sch ${e.done?'done':''}" data-edit="${e.id}" title="눌러서 날짜·내용·파일 편집"><input type="checkbox" data-dn="${e.id}" ${e.done?'checked':''}><b>${e.date.slice(5).replace('-','/')}</b><span>${esc(e.text)}${(e.files&&e.files.length)?' 📎'+e.files.length:''}${e.memo?' 📝':''}</span></div>`).join('')||'<span class="hint">등록된 일정 없음</span>'}
+  <div class="blk"><label>일정</label>${evs.map(e=>`<div class="sch ${e.done?'done':''}" data-edit="${e.id}" title="눌러서 날짜·내용·파일 편집" style="flex-wrap:wrap"><input type="checkbox" data-dn="${e.id}" ${e.done?'checked':''}><b>${e.date.slice(5).replace('-','/')}</b><span>${esc(e.text)}${(e.files&&e.files.length)?' 📎'+e.files.length:''}</span>${e.memo?`<div style="flex-basis:100%;margin:1px 0 3px 22px;padding:4px 8px;background:#f6f8fc;border-left:3px solid var(--blue);border-radius:4px;white-space:pre-wrap;color:#33405c">📝 ${esc(e.memo)}</div>`:''}</div>`).join('')||'<span class="hint">등록된 일정 없음</span>'}
+   ${repsOf(o).map(r=>`<div class="sch" data-openrep="${r.id}" style="cursor:pointer;flex-wrap:wrap"><span>📋</span><b>${esc((r.date||'').slice(5).replace('-','/'))}</b><span>미팅리포트 · ${esc(r.title||'(제목 없음)')}</span>${(r.decisions||r.memo)?`<div style="flex-basis:100%;margin:1px 0 3px 22px;padding:4px 8px;background:#f6f8fc;border-left:3px solid #e6a23c;border-radius:4px;white-space:pre-wrap;color:#33405c">${esc(sn(r.decisions||r.memo,200))}</div>`:''}</div>`).join('')}
    <div class="row"><input type="date" data-nd><input type="text" placeholder="일정 내용" data-nt><button data-addsch>추가</button><button data-newev="${o.row}">상세 추가</button></div></div>
   </div>`}).join('')||'<p class="hint">조건에 맞는 항목이 없습니다.</p>'}
 function all(){renderCal();renderCards()}
@@ -230,6 +233,7 @@ document.addEventListener('click',e=>{const t=e.target;
  if(t.dataset.del){S.ev=S.ev.filter(x=>x.id!=t.dataset.del);save();all()}
  else if(t.dataset.go){let el=$('c'+t.dataset.go);if(!el){$('onlyS').checked=false;renderCards();el=$('c'+t.dataset.go)}el.scrollIntoView({behavior:'smooth'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1500)}
  else if(t.dataset.add){openEv(null,null,t.dataset.add)}
+ else if(t.closest&&t.closest('[data-openrep]')&&!t.dataset.dn){openRep(t.closest('[data-openrep]').dataset.openrep)}
  else if(t.dataset.newev){openEv(null,+t.dataset.newev,null)}
  else if(t.dataset.addsch!==undefined){const c=t.closest('.card'),d=c.querySelector('[data-nd]').value,tx=c.querySelector('[data-nt]').value.trim();if(!d||!tx){alert('날짜와 내용을 입력하세요');return}S.ev.push({id:S.nid++,row:+c.dataset.r,date:d,text:tx,src:'s',done:false});save();all()}
  else if(t.dataset.ckdel!==undefined){const r=t.closest('.card').dataset.r;S.it[r].checks.splice(+t.dataset.ckdel,1);save();renderCards()}
