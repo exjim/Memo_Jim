@@ -38,6 +38,7 @@ textarea.agree{background:var(--amb);border-color:#e6c870;min-height:64px}
 .sch{font-size:12.5px;display:flex;gap:6px;align-items:center;margin:2px 0}.sch.done{opacity:.5}
 .hint{color:var(--mut);font-size:12px}.fl{display:flex;gap:6px;align-items:center;font-size:12.5px;margin:2px 0}.fl a{color:var(--blue);cursor:pointer;text-decoration:underline;flex:1;word-break:break-all}.fl i{cursor:pointer;color:var(--mut);font-style:normal}.ok{color:var(--grn)}
 .mask{position:fixed;inset:0;background:rgba(20,28,48,.45);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;overscroll-behavior:contain}
+.mask{bottom:var(--slh,0px)}
 .mod{background:#fff;border-radius:12px;width:min(520px,100%);margin:0 auto;position:relative;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 .mod h3{margin:-16px -16px 10px;padding:12px 16px;position:sticky;top:0;z-index:3;background:#fff;border-radius:12px 12px 0 0;border-bottom:1px solid var(--line);cursor:move;user-select:none;touch-action:none}.mod h3::after{content:'  ⠿ 끌어서 이동 · 두 번 누르면 제자리로';font-size:11px;font-weight:400;color:var(--mut)}.mod label{display:block;font-size:11px;font-weight:700;color:var(--mut);margin:10px 0 3px}.mod input[type=text],.mod input[type=date],.mod select{width:100%}
 .mod.wide{width:min(1000px,100%)}.mod .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mod table.rt{width:100%;border-collapse:collapse;margin-top:4px}.mod table.rt th{font-size:11px;color:var(--mut);text-align:left;padding:2px 4px}.mod table.rt td{padding:2px 3px;vertical-align:top}.mod table.rt input[type=text]{width:100%}.mod h4{margin:16px 0 4px;font-size:13px;border-bottom:2px solid var(--blue);padding-bottom:2px}.mod .tb{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.mod .bt{display:flex;gap:8px;margin:14px -16px -16px;padding:10px 16px;position:sticky;bottom:0;z-index:3;background:#fff;border-top:1px solid var(--line);border-radius:0 0 12px 12px}.mod .bt .sp{flex:1}button.dng{color:var(--red);border-color:#e7b5bd}
@@ -124,7 +125,7 @@ function fresh(){
  return st}
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.ev)S=fresh();if(!S.custom)S.custom=[];S=JSON.parse(JSON.stringify(S).replace(/翔博/g,'해당 업체'));
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{auto()}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{auto()}catch(e){}try{logChanges()}catch(e){console.warn('log',e)}};
 const mon=d=>{const x=new Date(d);x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x};
 let base=mon(new Date());
 const $=id=>document.getElementById(id);
@@ -510,7 +511,7 @@ document.addEventListener('mousedown',e=>{window.__mdt=e.target},true);
 document.addEventListener('click',e=>{if(window.__jd||(e.target.id=='mask'&&window.__mdt!==e.target)){e.stopPropagation();e.preventDefault()}},true);
 /* ================= 자동 저장 (입력 후 10초) ================= */
 let asT=null;
-function toast(t){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;right:16px;bottom:16px;background:#1f2a44;color:#fff;padding:7px 14px;border-radius:8px;font-size:13px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none';document.body.appendChild(e)}
+function toast(t){let e=document.getElementById('toast');if(!e){e=document.createElement('div');e.id='toast';e.style.cssText='position:fixed;right:16px;bottom:190px;background:#1f2a44;color:#fff;padding:7px 14px;border-radius:8px;font-size:13px;z-index:40;opacity:0;transition:opacity .25s;pointer-events:none';document.body.appendChild(e)}
  e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,2200)}
 function autoFlush(){asT=null;let did=false;
  document.querySelectorAll('.card textarea[data-f]').forEach(t=>{const c=t.closest('.card');if(!c)return;const r=c.dataset.r,f=t.dataset.f;if(S.it[r]&&S.it[r][f]!==t.value){S.it[r][f]=t.value;did=true}});
@@ -518,13 +519,33 @@ function autoFlush(){asT=null;let did=false;
   if(m&&m.querySelector('#rsave')&&RP){if(repHas(RP)){repCommit();did=true}}
   else if(m&&m.querySelector('#msave')&&DR){if(window.__evSave&&window.__evSave(true))did=true}}catch(e){console.warn('autosave',e)}
  if(did){save();toast('💾 자동 저장됨 '+new Date().toTimeString().slice(0,8))}asBadge(did)}
+/* 저장된 내용 로그 — 저장이 일어날 때마다 무엇이 바뀌었는지 화면 아래에 바로 보여줌 */
+const SL=[];let SNAP=null;
+const sn=(t,n)=>{t=String(t==null?'':t).replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n)+'…':t};
+const FN={now:'현재 상황',agree:'협의 완료',text:'일정',memo:'메모',date:'날짜',done:'완료',title:'제목',place:'장소',people:'참석자',agenda:'안건',decisions:'결정사항',tx:'받아쓰기',ai:'AI 정리',prod:'제품'};
+function snapOf(){const o={};(S.ev||[]).forEach(e=>o['ev'+e.id]=JSON.stringify(e));Object.keys(S.it||{}).forEach(r=>{const x=S.it[r]||{};o['it'+r]=JSON.stringify({agree:x.agree||'',now:x.now||'',checks:x.checks||[]})});(S.rep||[]).forEach(r=>{const c={...r};delete c.audio;o['rep'+r.id]=JSON.stringify(c)});(S.custom||[]).forEach(c=>o['cu'+c.row]=JSON.stringify(c));return o}
+function itn(r){const o=itemOf(r);return o?(o.item+(o.fac?'·'+o.fac:'')):('#'+r)}
+function logChanges(){const cur=snapOf();if(!SNAP){SNAP=cur;return}const out=[];
+ const diffF=(a,b,keys)=>keys.filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k]));
+ Object.keys(cur).forEach(k=>{const n=JSON.parse(cur[k]),o=SNAP[k]?JSON.parse(SNAP[k]):null;if(cur[k]===SNAP[k])return;
+  if(k.startsWith('ev')){if(!o)out.push(['📅','일정 추가',itn(n.row)+' — '+sn(n.text,60)+' ('+n.date+')']);else{const ks=diffF(o,n,['text','date','memo','done','row']).filter(x=>x!='row'||1);ks.forEach(f=>out.push(['📅',(f=='done'?(n.done?'일정 완료':'완료 해제'):'일정 수정 · '+(FN[f]||'품목')),itn(n.row)+' — '+(f=='done'?sn(n.text,50):sn(n[f]==null?'':(f=='row'?itn(n.row):n[f]),70))]))}}
+  else if(k.startsWith('it')){const ks=diffF(o||{},n,['now','agree','checks']);ks.forEach(f=>{if(f=='checks'){const a=(o&&o.checks||[]).length,b=n.checks.length;out.push(['☑','체크 변경',itn(k.slice(2))+' — 체크 '+b+'개 (완료 '+n.checks.filter(c=>c.done).length+')'])}else out.push(['📝',FN[f]+' 수정',itn(k.slice(2))+' — '+sn(n[f],80)])})}
+  else if(k.startsWith('rep')){if(!o)out.push(['📋','미팅리포트 새로 저장',sn(n.title||'(제목 없음)',50)]);else{const ks=Object.keys(n).filter(f=>JSON.stringify(n[f])!==JSON.stringify(o[f])&&f!='id');out.push(['📋','미팅리포트 수정 · '+sn(n.title||'(제목 없음)',30),ks.map(f=>FN[f]||({sched:'일정표',checks:'체크',acts:'액션'}[f])||f).join(', ')+(ks.length==1&&typeof n[ks[0]]=='string'?' — '+sn(n[ks[0]],70):'')])}}
+  else if(k.startsWith('cu')){out.push(['🧩',o?'제품 수정':'제품 추가',sn(n.item,40)])}});
+ Object.keys(SNAP).forEach(k=>{if(cur[k]===undefined){const o=JSON.parse(SNAP[k]);if(k.startsWith('ev'))out.push(['🗑','일정 삭제',itn(o.row)+' — '+sn(o.text,50)]);else if(k.startsWith('rep'))out.push(['🗑','미팅리포트 삭제',sn(o.title,40)]);else if(k.startsWith('cu'))out.push(['🗑','제품 삭제',sn(o.item,40)])}});
+ SNAP=cur;if(!out.length)return;const t=new Date().toTimeString().slice(0,8);out.forEach(x=>SL.unshift({t,i:x[0],a:x[1],d:x[2]}));SL.length=Math.min(SL.length,60);drawLog()}
+function drawLog(){let e=document.getElementById('slog');if(!e){e=document.createElement('div');e.id='slog';e.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;border-top:2px solid #2f6fdd;box-shadow:0 -4px 14px rgba(0,0,0,.18);font-size:12px;max-height:34vh;display:flex;flex-direction:column';document.body.appendChild(e)}
+ const open=e.dataset.open!=='0';
+ e.innerHTML='<div style="display:flex;align-items:center;gap:10px;padding:5px 12px;background:#eef3fc;cursor:pointer" id="slogh"><b>💾 저장된 내용</b><span style="color:#5b6785">최근 '+SL.length+'건 · 저장될 때마다 바로 표시</span><span style="flex:1"></span><span id="asx" style="color:#1f2a44;font-weight:700"></span><span>'+(open?'▼ 접기':'▲ 펼치기')+'</span></div>'+(open?'<div style="overflow-y:auto;padding:4px 12px 6px 12px">'+SL.slice(0,15).map((x,i)=>'<div style="padding:2px 0;border-bottom:1px solid #eef0f5;'+(i==0?'background:#fffbe6;':'')+'"><span style="color:#5b6785">'+x.t+'</span> '+x.i+' <b>'+esc(x.a)+'</b> · '+esc(x.d)+'</div>').join('')+'</div>':'');
+ document.documentElement.style.setProperty('--slh',e.offsetHeight+'px');document.body.style.paddingBottom=(e.offsetHeight+10)+'px';
+ asDraw();e.querySelector('#slogh').onclick=()=>{e.dataset.open=open?'0':'1';drawLog()}}
+SNAP=snapOf();
 /* 10초 단위 자동 저장 + 항상 보이는 상태 표시 */
 let asLast=null,asNext=Date.now()+10000;
 function asBadge(did){if(did)asLast=new Date();asNext=Date.now()+10000;asDraw()}
-function asDraw(){let e=document.getElementById('asb');if(!e){e=document.createElement('div');e.id='asb';e.style.cssText='position:fixed;left:12px;bottom:12px;background:#1f2a44;color:#fff;padding:5px 11px;border-radius:14px;font-size:12px;z-index:60;opacity:.92;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)';document.body.appendChild(e)}
- const sec=Math.max(0,Math.ceil((asNext-Date.now())/1000));
- e.textContent='💾 자동 저장 10초마다 · '+(asLast?'마지막 저장 '+asLast.toTimeString().slice(0,8):'저장 대기')+' · '+sec+'초 후'}
-setInterval(autoFlush,10000);setInterval(asDraw,1000);asDraw();
+function asDraw(){const e=document.getElementById('asx');if(!e)return;const sec=Math.max(0,Math.ceil((asNext-Date.now())/1000));
+ e.textContent='자동 저장 10초마다 · '+(asLast?'마지막 저장 '+asLast.toTimeString().slice(0,8):'저장 대기')+' · '+sec+'초 후'}
+setInterval(autoFlush,10000);setInterval(asDraw,1000);drawLog();asDraw();
 document.addEventListener('input',e=>{if(e.target.id=='q'||e.target.id=='cf'||e.target.id=='onlyS'||e.target.type=='file')return;if(!asT)asT=setTimeout(autoFlush,10000)});
 
 /* ================= 오프라인 우선 저장 + 하루 1회 Firebase 업로드 ================= */
