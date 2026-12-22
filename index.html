@@ -517,7 +517,14 @@ function autoFlush(){asT=null;let did=false;
  try{const m=document.getElementById('mask');
   if(m&&m.querySelector('#rsave')&&RP){if(repHas(RP)){repCommit();did=true}}
   else if(m&&m.querySelector('#msave')&&DR){if(window.__evSave&&window.__evSave(true))did=true}}catch(e){console.warn('autosave',e)}
- if(did){save();toast('💾 자동 저장됨 '+new Date().toTimeString().slice(0,8))}}
+ if(did){save();toast('💾 자동 저장됨 '+new Date().toTimeString().slice(0,8))}asBadge(did)}
+/* 10초 단위 자동 저장 + 항상 보이는 상태 표시 */
+let asLast=null,asNext=Date.now()+10000;
+function asBadge(did){if(did)asLast=new Date();asNext=Date.now()+10000;asDraw()}
+function asDraw(){let e=document.getElementById('asb');if(!e){e=document.createElement('div');e.id='asb';e.style.cssText='position:fixed;left:12px;bottom:12px;background:#1f2a44;color:#fff;padding:5px 11px;border-radius:14px;font-size:12px;z-index:60;opacity:.92;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)';document.body.appendChild(e)}
+ const sec=Math.max(0,Math.ceil((asNext-Date.now())/1000));
+ e.textContent='💾 자동 저장 10초마다 · '+(asLast?'마지막 저장 '+asLast.toTimeString().slice(0,8):'저장 대기')+' · '+sec+'초 후'}
+setInterval(autoFlush,10000);setInterval(asDraw,1000);asDraw();
 document.addEventListener('input',e=>{if(e.target.id=='q'||e.target.id=='cf'||e.target.id=='onlyS'||e.target.type=='file')return;if(!asT)asT=setTimeout(autoFlush,10000)});
 
 /* ================= 오프라인 우선 저장 + 하루 1회 Firebase 업로드 ================= */
